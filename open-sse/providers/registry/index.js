@@ -197,6 +197,7 @@ import p194 from "./docode.js";
 import p195 from "./experiential.js";
 import p196 from "./fiftyx.js";
 import p197 from "./unorouter.js";
+import p198 from "./zcode-cn.js";
 
 export default [
   p0,
@@ -397,4 +398,5 @@ export default [
   p195,
   p196,
   p197,
+  p198,
 ];
