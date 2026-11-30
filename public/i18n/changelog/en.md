@@ -2,7 +2,7 @@
 
 User-facing highlights per release. See [CHANGELOG.md](https://github.com/techysy/10router/blob/main/CHANGELOG.md) for the full developer log.
 
-## Unreleased (ships with next release)
+## v1.8.6 (2026-11-30)
 
 ### ✨ New
 
@@ -18,11 +18,28 @@ User-facing highlights per release. See [CHANGELOG.md](https://github.com/techys
 
 - **The time-box hint under "Round Robin — by session" now explains what it actually controls**: hovering over the minutes input on the combos page now says that requests with a session identifier stick for 30 idle minutes regardless of this field, and that the field only affects requests without a session identifier (which fall back to time-based rotation). Empty still means "use the global setting". No behavior or saved setting changes.
 
+- **New "Gateway status bar" on the dashboard home page**: a live status card now sits at the top of the page, answering "is my gateway healthy" at a glance — active in-flight requests (the dot breathes while anything is running), today's request count with input/output tokens, today's estimated cost (in the regional currency your UI language picks: ¥/₩/₫/€…), the countdown to the nearest quota-window reset, and a red badge naming the provider when a recent request failed. All four segments are clickable and lead to the usage or quota page. The countdown reads data the quota page already caches locally, so it never calls upstream; while the quota page has never been opened that segment stays hidden.
+
+- **Charts now follow the theme**: the usage area chart and the pxpipe savings curve are no longer hard-coded colors — switch to brutal / gruvbox / nord / dracula and the charts repaint with it. The hidden chat-test page (basic-chat), previously the same block of dark grey under every theme, now follows the theme too, and the providers page's "Add OpenAI Compatible" button dropped its forced white-on-black so it no longer glares in dark themes.
+
 ### 📊 Quotas
 
 - **Fixed the ZCode CN quota card never rendering**: the upstream billing endpoint started requiring a device-identifier header and rejected requests without it ("parameter error"), leaving the card with a notice only — and, with "hide no-quota" enabled, the whole card vanished. The request now carries a random device identifier and the card renders per-pack rows again (name, usage, expiry countdown).
 
 - **AutoClaw quota card now shows per-pack expiry**: the official points page lists each grant with its own expiry date (e.g. a limited-time campaign grant dies the same night), but the card used to flatten everything into one full-green "奖励积分" number with no visibility into which slice dies when. The card now breaks the balance down into expiry buckets ("11-29 到期", "12-05 到期 · 3 packs"), the headline shows the nearest dying slice with a countdown, and the earliest-expiry badge on connection rows picks the dates up. The daily check-in state is now backed by the points ledger — when the task row lags, a same-day credit entry proves the day closed and lights the green "Checked in today" badge instead of the misleading "每日签到 0/1" red bar.
+
+### 🐛 Fixed
+
+- **Combo all-failures no longer masquerade as "out of quota"**: when every combo member failed, the client used to receive the FIRST failure's 402 (quota semantics) with the LAST failure's message, read it as a billing problem and crawl through slow quota retries while stuck reconnecting. The final status now follows the last attempt, and the "no active credentials" case honestly returns a retryable 503 so clients can tell configuration trouble from quota trouble.
+- **Combos now switch away from members that cannot fit the request**: a member answering 413 (request entity too large) or a context-overflow 400 ("prompt is too long", "input token limit", …) used to terminate the whole round — even when a later member with a bigger window could take it. These failures now move on to the next member immediately without cooling any account down, restoring the core combo promise.
+- **"Programming clients only" relays no longer get locked**: such sites reject anything that does not look like a coding agent with a 403, which used to be treated as a fault — 2-minute lock, a misleading "(reset after 2m)" countdown, and quota-ish framing. It now locks nothing and combos fall through instantly, and the error spells out the actionable fix: add a CLI identity header (e.g. codex_cli_rs originator / User-Agent) to the node/connection's custom headers.
+- **Direct single-model streams retry transparently before the first content**: when an upstream opens HTTP 200 and then dies — empty terminal, stall, or dropped connection — before any valuable content, the gateway now retries the same model once (pre-commit window defaults to 90s; metadata and keepalives do not extend it). If the retry also fails you get an explicit 504 instead of a 0-token fake success, and the discarded attempts are booked as errors (with the usage the upstream billed) rather than green rows. Set `DIRECT_STREAM_RETRY_ATTEMPTS=1` to disable.
+- **Compatible-node per-endpoint auth headers now fail visibly on save**: authHeaders only implements the models endpoint; manually written chat / responses keys were silently accepted, echoed back, and never read at request time (and wiped on the next UI save). Unknown endpoint keys are now dropped at save time and reported in the response.
+- **clixad (Render WAF)**: content-blocked 403s from Render's WAF no longer lock the account; the gateway neutralizes trigger fragments with an invisible U+2060 and re-sends (two-level ladder, learned per session), and returns a readable explanation with the Render Request ID when it still cannot get through.
+- **freepi client-version gate**: default version bumped to 0.6.28; on 426 the required minimum is parsed from the error body, the version source is force-refreshed and the request retried once (version only moves up; a failed lookup retries after 60s) instead of being stuck for an hour.
+- **orcaterm 2-hour disconnect fix**: sign-in now uses the desktop client's PKCE flow and receives a real refresh token that rotates on every renewal — the old embedded WeChat QR only issued an access token, which the upstream no longer renews. Connections created the old way need one re-sign-in.
+
+- **Upstream mid-stream errors are no longer disguised as answers**: when an upstream fails AFTER the stream started (e.g. a Responses `response.failed`), the gateway used to pour the error text into the assistant message and still return HTTP 200 — the client kept chatting with a dead turn and the request booked as success, hiding the failure entirely. The error now travels as a real error frame, failed requests are booked as errors (a row is written even with 0 tokens, carrying the upstream reason), and combo logs no longer declare "succeeded" the moment a stream opens.
 
 ## v1.8.5 (2026-11-28)
 
