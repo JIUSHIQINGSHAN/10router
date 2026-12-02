@@ -75,13 +75,16 @@ export function jwtClaim(token, key) {
 
 /**
  * Which account system a token belongs to: JWT source_id starting with
- * "agent" = CN (SMS); any other source_id = intl (OAuth); undecodable =
- * null (caller falls back to the connection's provider id).
+ * "agent" = CN (SMS); "autoclawaccess_token" is ambiguous (issued by shared
+ * refresh endpoint for both CN & intl) → null so caller falls back to
+ * provider id; any other source_id = intl (OAuth); undecodable = null.
  */
 export function autoclawRegionOfToken(token) {
   const sid = jwtClaim(token, "source_id");
   if (typeof sid !== "string" || !sid) return null;
-  return /^agent/i.test(sid) ? "cn" : "intl";
+  if (/^agent/i.test(sid)) return "cn";
+  if (/^autoclawaccess_token$/i.test(sid)) return null;
+  return "intl";
 }
 
 /** Region for a connection: token claim first (refresh, then access), provider id second. */

@@ -220,6 +220,8 @@ describe("AutoClaw wire helpers", () => {
     // A CN token stored under the intl card still routes to CN.
     expect(autoclawRegionFor("autoclaw", { refreshToken: CN_REFRESH })).toBe("cn");
     expect(autoclawRegionFor("autoclaw-cn", { accessToken: "opaque" })).toBe("cn");
+    expect(autoclawRegionFor("autoclaw-cn", { accessToken: fakeJwt({ source_id: "autoclawaccess_token", exp: future() }) })).toBe("cn");
+    expect(autoclawRegionFor("autoclaw", { accessToken: fakeJwt({ source_id: "autoclawaccess_token", exp: future() }) })).toBe("intl");
     expect(autoclawRegionFor("autoclaw", {})).toBe("intl");
     expect(bareToken("Bearer Bearer abc")).toBe("abc");
   });
