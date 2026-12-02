@@ -197,9 +197,14 @@ export const AUTOCLAW_FOREIGN_IDENTITY_PHRASES = [
   "you are an interactive cli tool that helps users with software engineering tasks",
   "you are an interactive agent in traecode",
   "claude agent sdk",
+  "you are an ai agent powered by deepseek harness",
+  "deepseek harness",
 ];
 export const AUTOCLAW_FOREIGN_IDENTITY_REPLACEMENT = "You are AutoClaw";
-export const AUTOCLAW_FOREIGN_IDENTITY_REPLACEMENTS = { "claude agent sdk": "AutoClaw" };
+export const AUTOCLAW_FOREIGN_IDENTITY_REPLACEMENTS = {
+  "claude agent sdk": "AutoClaw",
+  "deepseek harness": "AutoClaw",
+};
 
 export const AUTOCLAW_HTTP_TIMEOUT_MS = 20_000;
 // Access JWTs live ~24h; refresh ahead.
