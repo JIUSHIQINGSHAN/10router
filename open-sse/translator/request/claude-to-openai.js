@@ -4,6 +4,7 @@ import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { encodeDataUri } from "../concerns/image.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { collapseTextParts } from "../concerns/message.js";
+import { clampResponsesCallId } from "../formats/responsesApi.js";
 
 // Anthropic and OpenAI both cap stop sequences at 4; a client that sends more
 // would 400 upstream, so trim instead of forwarding a request the provider rejects.
@@ -208,7 +209,7 @@ function convertClaudeMessage(msg) {
 
         case CLAUDE_BLOCK.TOOL_USE:
           toolCalls.push({
-            id: block.id,
+            id: clampResponsesCallId(block.id),
             type: OPENAI_BLOCK.FUNCTION,
             function: {
               name: block.name,
@@ -248,7 +249,7 @@ function convertClaudeMessage(msg) {
 
           toolResults.push({
             role: ROLE.TOOL,
-            tool_call_id: block.tool_use_id,
+            tool_call_id: clampResponsesCallId(block.tool_use_id),
             content: resultContent
           });
           break;
