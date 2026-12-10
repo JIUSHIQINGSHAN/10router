@@ -432,6 +432,14 @@ export async function getUsageStats(period = "all") {
 
   const stats = {
     totalRequests: 0,
+    // Own-traffic subtotal (live 24h/today path only): totalRequests minus
+    // imported client-ledger rows (mirasim / ZCode sync, meta.imported=true
+    // without gatewaySync). The home page's "Today" bar pairs this with the
+    // per-API-key digest card, which is keyed on apiKeyHash — ledger imports
+    // never carry one, so the two cards used to disagree by exactly those
+    // rows. totalRequests itself stays all-inclusive: the usage page's
+    // OverviewCards and the daily-summary periods keep their existing meaning.
+    gatewayRequests: 0,
     totalPromptTokens: 0, totalCompletionTokens: 0, totalCachedTokens: 0, totalCost: 0,
     byProvider: {}, byModel: {}, byAccount: {}, byApiKey: {}, byEndpoint: {},
     last10Minutes: [],
@@ -625,11 +633,16 @@ export async function getUsageStats(period = "all") {
       cutoff = new Date(Date.now() - PERIOD_MS["24h"]).toISOString();
     }
     const filtered = db.all(
-      `SELECT timestamp, provider, model, connectionId, apiKey, apiKeyHash, endpoint, promptTokens, completionTokens, cost, tokens FROM usageHistory WHERE timestamp >= ?`,
+      `SELECT timestamp, provider, model, connectionId, apiKey, apiKeyHash, endpoint, promptTokens, completionTokens, cost, tokens, meta FROM usageHistory WHERE timestamp >= ?`,
       [cutoff]
     );
 
     for (const r of filtered) {
+      // gatewayRequests: this instance's own traffic. Same imported-row rule
+      // as getUsageDashboard's scores — client-ledger imports (meta.imported)
+      // are out, gatewaySync rows (native on a sibling gateway) stay in.
+      const rowMeta = parseJson(r.meta, {}) || {};
+      if (rowMeta.imported !== true || rowMeta.gatewaySync === true) stats.gatewayRequests++;
       const tokens = parseJson(r.tokens, {}) || {};
       const promptTokens = tokens.prompt_tokens || tokens.input_tokens || r.promptTokens || 0;
       const completionTokens = tokens.completion_tokens || tokens.output_tokens || r.completionTokens || 0;
@@ -1682,4 +1695,74 @@ export async function sumAllApiKeyTokensSince(sinceIso) {
      GROUP BY apiKeyHash`,
     [sinceIso]
   );
+}
+
+// Per-key endpoint digest for the Endpoint & Key page. A 10Router API key is
+// the credential an agent (Mirasim, Claude Code, …) uses to call our gateway;
+// its own usage rows record which API endpoint was called. Group today's rows
+// by (key hash, endpoint) and name the busiest model inside each endpoint.
+// Zero-token rate-limit rejections are not active usage.
+export async function getAllApiKeyEndpointDigests(sinceIso) {
+  const db = await getAdapter();
+  const rows = db.all(
+    `SELECT apiKeyHash, endpoint, provider, model, promptTokens, completionTokens, tokens
+     FROM usageHistory
+     WHERE timestamp >= ? AND apiKeyHash IS NOT NULL`,
+    [sinceIso]
+  );
+  const byHash = new Map();
+  for (const r of rows) {
+    const t = parseJson(r.tokens, {}) || {};
+    const prompt = t.prompt_tokens || t.input_tokens || r.promptTokens || 0;
+    const completion = t.completion_tokens || t.output_tokens || r.completionTokens || 0;
+    const total = prompt + completion;
+    if (!total) continue;
+    const endpoint = r.endpoint || "Unknown";
+    const rawModel = r.model || "unknown";
+    let keyBucket = byHash.get(r.apiKeyHash);
+    if (!keyBucket) {
+      keyBucket = { requests: 0, tokens: 0, endpoints: new Map() };
+      byHash.set(r.apiKeyHash, keyBucket);
+    }
+    keyBucket.requests++;
+    keyBucket.tokens += total;
+    let ep = keyBucket.endpoints.get(endpoint);
+    if (!ep) {
+      ep = { endpoint, requests: 0, tokens: 0, models: new Map() };
+      keyBucket.endpoints.set(endpoint, ep);
+    }
+    ep.requests++;
+    ep.tokens += total;
+    const modelKey = `${rawModel}|${r.provider || "unknown"}`;
+    const model = ep.models.get(modelKey) || {
+      rawModel, provider: r.provider || "", modelDisplay: modelDisplayName(r.provider, rawModel),
+      requests: 0, tokens: 0,
+    };
+    model.requests++;
+    model.tokens += total;
+    ep.models.set(modelKey, model);
+  }
+  const result = {};
+  for (const [hash, key] of byHash) {
+    const endpoints = [...key.endpoints.values()].map((e) => {
+      const topModel = [...e.models.values()].sort(
+        (a, b) => b.tokens - a.tokens || b.requests - a.requests || a.rawModel.localeCompare(b.rawModel)
+      )[0] || null;
+      // Full per-model breakdown, sorted by token spend. The dashboard digest
+      // card renders these details; topModel stays for existing consumers that
+      // only need the busiest model name.
+      const models = [...e.models.values()].sort(
+        (a, b) => b.tokens - a.tokens || b.requests - a.requests || a.rawModel.localeCompare(b.rawModel)
+      );
+      return { endpoint: e.endpoint, requests: e.requests, tokens: e.tokens, topModel: models[0] || null, models };
+    });
+    endpoints.sort((a, b) => b.tokens - a.tokens || b.requests - a.requests || a.endpoint.localeCompare(b.endpoint));
+    result[hash] = {
+      activeEndpoints: endpoints.length,
+      requests: key.requests,
+      tokens: key.tokens,
+      endpoints,
+    };
+  }
+  return result;
 }

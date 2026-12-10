@@ -190,14 +190,15 @@ import p187 from "./freepi.js";
 import p188 from "./xiaohuanxiong.js";
 import p189 from "./orcaterm.js";
 import p190 from "./quwork.js";
-import p191 from "./aihubmix.js";
-import p192 from "./codecraft.js";
-import p193 from "./cun.js";
-import p194 from "./docode.js";
-import p195 from "./experiential.js";
-import p196 from "./fiftyx.js";
-import p197 from "./unorouter.js";
-import p198 from "./zcode-cn.js";
+import p191 from "./zcode-cn.js";
+import p192 from "./lobsterai.js";
+import p193 from "./aihubmix.js";
+import p194 from "./codecraft.js";
+import p195 from "./cun.js";
+import p196 from "./docode.js";
+import p197 from "./experiential.js";
+import p198 from "./fiftyx.js";
+import p199 from "./unorouter.js";
 
 export default [
   p0,
@@ -399,4 +400,5 @@ export default [
   p196,
   p197,
   p198,
+  p199,
 ];

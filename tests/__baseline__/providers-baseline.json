@@ -271,13 +271,13 @@
       "sanitizeToolSchema": true
     },
     "headers": {
-      "User-Agent": "CLI/2.186.0 CodeBuddy/2.186.0",
+      "User-Agent": "CLI/2.190.0 CodeBuddy/2.190.0",
       "X-Product": "SaaS",
       "X-IDE-Type": "CLI",
       "X-IDE-Name": "CLI",
-      "X-IDE-Version": "2.186.0",
-      "X-Client-Version": "2.186.0",
-      "X-Product-Version": "2.186.0",
+      "X-IDE-Version": "2.190.0",
+      "X-Client-Version": "2.190.0",
+      "X-Product-Version": "2.190.0",
       "x-requested-with": "XMLHttpRequest",
       "x-codebuddy-request": "1"
     },
@@ -297,13 +297,13 @@
     "forceStream": true,
     "thinkingFormat": "openai",
     "headers": {
-      "User-Agent": "IDE/2.186.0 CodeBuddy/2.186.0",
+      "User-Agent": "IDE/2.190.0 CodeBuddy/2.190.0",
       "X-Product": "SaaS",
       "X-IDE-Type": "IDE",
       "X-IDE-Name": "IDE",
-      "X-IDE-Version": "2.186.0",
-      "X-Client-Version": "2.186.0",
-      "X-Product-Version": "2.186.0",
+      "X-IDE-Version": "2.190.0",
+      "X-Client-Version": "2.190.0",
+      "X-Product-Version": "2.190.0",
       "x-requested-with": "XMLHttpRequest",
       "x-codebuddy-request": "1"
     },
@@ -1711,6 +1711,17 @@
     },
     "usage": {
       "url": "https://zcode.z.ai/api/v1/zcode-plan/billing/current"
+    }
+  },
+  "lobsterai": {
+    "baseUrl": "https://lobsterai-server.youdao.com/api/proxy/v1/chat/completions",
+    "format": "openai",
+    "thinkingFormat": "openai",
+    "forceStream": true,
+    "headers": {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) LobsterAI/2026.12.3 Chrome/144.0.0.0 Electron/43.5.0 Safari/537.36",
+      "X-LobsterAI-Client-Capabilities": "virtual-models-v1,kimi-k3-agentic-v1,thinking-level-control-v1,upstream-error-details-v1,context-window-selection-v1",
+      "X-LobsterAI-Client-Version": "2026.12.3"
     }
   }
 }

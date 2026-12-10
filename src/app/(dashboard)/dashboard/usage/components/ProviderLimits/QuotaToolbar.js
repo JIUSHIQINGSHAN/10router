@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import PropTypes from "prop-types";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { Popover, MenuItem } from "@/shared/components/PopoverMenu";
@@ -52,7 +52,7 @@ function ProviderGlyph({ provider, size = 16 }) {
 
 ProviderGlyph.propTypes = { provider: PropTypes.string.isRequired, size: PropTypes.number };
 
-export default function QuotaToolbar({
+function QuotaToolbar({
   view = "cards",
   onViewChange,
   providerFilter,
@@ -94,13 +94,15 @@ export default function QuotaToolbar({
     <div className="@container flex flex-wrap items-center gap-2">
       {/* ── View ────────────────────────────────────────────────── */}
       {onViewChange && (
+        // 三个 tab 在窄屏可横滑，不因标签文案变长而把整条工具栏挤到三行。
         <div
           role="tablist"
           aria-label={translate("View")}
-          className="flex h-8 items-center rounded-lg border border-black/10 bg-surface p-0.5 dark:border-white/10"
+          className="flex h-8 max-w-full items-center overflow-x-auto rounded-lg border border-black/10 bg-surface p-0.5 dark:border-white/10"
         >
           {[
             { value: "cards", icon: "grid_view", label: translate("Cards") },
+            { value: "credits", icon: "diamond", label: translate("Credits") },
             { value: "windows", icon: "date_range", label: translate("Quota windows") },
           ].map((tab) => (
             <button
@@ -115,8 +117,8 @@ export default function QuotaToolbar({
                 view === tab.value ? "bg-primary/10 font-medium text-primary" : "text-text-muted hover:text-text",
               )}
             >
-              <span className={cn(ICON, "text-[15px]")}>{tab.icon}</span>
-              <span className="hidden @min-[900px]:inline">{tab.label}</span>
+              <span className={cn(ICON, "shrink-0 text-[15px]")}>{tab.icon}</span>
+              <span className="hidden whitespace-nowrap @min-[900px]:inline">{tab.label}</span>
             </button>
           ))}
         </div>
@@ -318,11 +320,7 @@ export default function QuotaToolbar({
                 />
               </span>
               <span className="hidden @min-[980px]:inline">{translate("Auto-refresh")}</span>
-              {autoRefresh && (
-                <span className="w-7 text-right text-[11px] tabular-nums text-text-muted">
-                  {countdown >= 60 ? `${Math.ceil(countdown / 60)}m` : `${countdown}s`}
-                </span>
-              )}
+              {autoRefresh && countdown}
             </button>
             {autoRefresh && (
               <div className="relative">
@@ -381,8 +379,15 @@ export default function QuotaToolbar({
   );
 }
 
+// Memoized: the parent re-renders on every quota landing / loading flip, and
+// the toolbar (three popovers, provider list, filter radios) has no reason to
+// follow. All props are scalars, memo-stable arrays, or useCallback handlers;
+// `countdown` is the self-subscribing RefreshCountdown element, whose own
+// per-second updates never pass through here.
+export default memo(QuotaToolbar);
+
 QuotaToolbar.propTypes = {
-  view: PropTypes.oneOf(["cards", "windows"]),
+  view: PropTypes.oneOf(["cards", "credits", "windows"]),
   onViewChange: PropTypes.func,
   providerFilter: PropTypes.string.isRequired,
   providerOptions: PropTypes.arrayOf(PropTypes.string).isRequired,
@@ -400,7 +405,7 @@ QuotaToolbar.propTypes = {
   bulkToggling: PropTypes.bool,
   autoRefresh: PropTypes.bool,
   onToggleAutoRefresh: PropTypes.func.isRequired,
-  countdown: PropTypes.number,
+  countdown: PropTypes.node,
   refreshingAll: PropTypes.bool,
   onRefreshAll: PropTypes.func.isRequired,
   accountCount: PropTypes.number,

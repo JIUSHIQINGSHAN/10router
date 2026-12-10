@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSettings, validateApiKey } from "@/lib/localDb";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
+import { buildLoginRedirectUrl } from "@/shared/utils/loginRedirect";
 import { verifyDashboardAuthToken, isDashboardAuthConfigured } from "@/lib/auth/dashboardSession";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
 import { readCliToken, readDashboardPassword } from "@/lib/auth/authHeaders";
+import { safeEqual } from "@/lib/auth/safeEqual";
+import { clientKey, rateLimited, FLOOD_RESPONSE_INIT, FLOOD_ERROR_BODY } from "@/lib/quotaFloodGuard";
 
 const CLI_TOKEN_SALT = "9r-cli-auth";
 
@@ -16,7 +19,23 @@ async function getCliToken() {
 async function hasValidCliToken(request) {
   const token = readCliToken(request);
   if (!token) return false;
-  return token === await getCliToken();
+  return safeEqual(token, await getCliToken());
+}
+
+// Issue #210: every /dashboard auth failure redirects to /login through this
+// single helper. Two properties matter to the client router cache:
+//  - `Cache-Control: no-store`: Next.js caches the 307 per route segment, and
+//    a redirect fetched while the session was dead kept being replayed after
+//    re-login ("quota tracker bounces back to /login no matter how many times
+//    you log in; only a hard refresh recovers"). Marking it no-store keeps the
+//    redirect out of the router cache.
+//  - `?next=<original path>`: lets the login page send the operator back to
+//    the page they asked for instead of always landing on /dashboard
+//    (resolveLoginNext validates it against open redirects on the client).
+function redirectToLogin(request) {
+  return NextResponse.redirect(buildLoginRedirectUrl(request.url), {
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 // Public API paths — no auth required (LLM API has its own key auth inside handler).
@@ -301,6 +320,19 @@ export const __test__ = {
 export async function proxy(request) {
   const { pathname } = request.nextUrl;
 
+  // Quota-overview flood guard — the FIRST thing, before any settings read or
+  // session/key crypto. The route-level guard (same shared budget) already
+  // refuses storms before DB work, but every refused request still paid the
+  // full guard: settings read + JWT verify + virtual-key AES decrypt — half a
+  // core for pure refusals while a stale tab storms at ~260 req/s. Here a
+  // refused request is a Map lookup and a 429. GET only (the route's only
+  // verb); the shared bucket means guard + route count as one budget.
+  if (request.method === "GET" && pathname === "/api/usage/quotas") {
+    if (rateLimited(clientKey(request, { trustedPeer: hasTrustedPeerHeaders(request) }))) {
+      return NextResponse.json(FLOOD_ERROR_BODY, FLOOD_RESPONSE_INIT);
+    }
+  }
+
   // "Dashboard: local-only" (Settings → Experimental → Security, off by default).
   // Refuses non-loopback traffic to the management surface — dashboard HTML,
   // /api/* incl. providers / keys / usage. The LLM API is deliberately exempt:
@@ -526,7 +558,7 @@ export async function proxy(request) {
           const tunnelHost = settings.tunnelUrl ? new URL(settings.tunnelUrl).hostname.toLowerCase() : "";
           const tailscaleHost = settings.tailscaleUrl ? new URL(settings.tailscaleUrl).hostname.toLowerCase() : "";
           if ((tunnelHost && host === tunnelHost) || (tailscaleHost && host === tailscaleHost)) {
-            return NextResponse.redirect(new URL("/login", request.url));
+            return redirectToLogin(request);
           }
         }
       }
@@ -553,11 +585,11 @@ export async function proxy(request) {
       if (await verifyDashboardAuthToken(token)) {
         return NextResponse.next();
       } else {
-        return NextResponse.redirect(new URL("/login", request.url));
+        return redirectToLogin(request);
       }
     }
 
-    return NextResponse.redirect(new URL("/login", request.url));
+    return redirectToLogin(request);
   }
 
   // Redirect / to /dashboard if logged in, or /dashboard if it's the root

@@ -27,7 +27,7 @@ function nextResetFromCache() {
     let next = null;
     for (const conn of connections) {
       for (const q of Array.isArray(conn?.quotas) ? conn.quotas : []) {
-        if (!windowKind(q)) continue;
+        if (!windowKind(q) && !(q?.credit === true && q?.detailOnly === true)) continue;
         const t = new Date(q.resetAt).getTime();
         if (Number.isFinite(t) && t > now && (next === null || t < next)) next = t;
       }
@@ -147,7 +147,12 @@ export default function GatewayStatusBar() {
       </Segment>
       <Divider />
       {/* Today at a glance: requests, tokens in/out, est. cost */}
-      <Segment href="/dashboard/usage" label={translate("Today")} value={today ? fmtTokens(today.totalRequests, locale) : "—"}>
+      {/* Own gateway traffic (gatewayRequests), NOT the all-inclusive
+          totalRequests: this bar sits right above the per-API-key digest
+          card, and imported client-ledger rows (mirasim / ZCode sync) never
+          appear there — mixing the two made the numbers disagree. Older
+          servers without the field fall back to the total. */}
+      <Segment href="/dashboard/usage" label={translate("Today")} value={today ? fmtTokens(today.gatewayRequests ?? today.totalRequests, locale) : "—"}>
         <span className="material-symbols-outlined text-[16px] text-text-muted">insights</span>
       </Segment>
       {today && (

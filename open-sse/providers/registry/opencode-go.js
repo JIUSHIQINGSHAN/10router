@@ -55,6 +55,9 @@ export default {
     // /chat/completions only.
     { id: "glm-5.3-flash", name: "GLM 5.3 Flash (Vision)", supportedFormats: ["openai"] },
     { id: "glm-5.3", name: "GLM 5.3", supportedFormats: ["openai"] },
+    // 2026-12-10 补登记：公开 /zen/go/v1/models 实拉（HTTP 200，37 项）含
+    // glm-5.4，同族 glm-5.3 同端点（chat/completions only）。
+    { id: "glm-5.4", name: "GLM 5.4", supportedFormats: ["openai"] },
     { id: "glm-5.2", name: "GLM 5.2", supportedFormats: ["openai"] },
     { id: "glm-5.1", name: "GLM 5.1", supportedFormats: ["openai"] },
     { id: "glm-5", name: "GLM 5", supportedFormats: ["openai"] },
@@ -90,6 +93,9 @@ export default {
     { id: "hy3-preview", name: "Hy3 Preview", supportedFormats: ["openai"] },
 
     // /messages + /chat/completions.
+    // minimax-m4（2026-12-09 实拉公开目录 /zen/go/v1/models）：条目自报 api = chat-completions
+    // + messages，与 MiniMax 家族一致；目录里另有 minimax-m3.1-flash，本次未纳入。
+    { id: "minimax-m4", name: "MiniMax M4", supportedFormats: ["openai", "claude"] },
     { id: "minimax-m3", name: "MiniMax M3", supportedFormats: ["openai", "claude"] },
     { id: "minimax-m2.7", name: "MiniMax M2.7", supportedFormats: ["openai", "claude"] },
     { id: "minimax-m2.5", name: "MiniMax M2.5", supportedFormats: ["openai", "claude"] },

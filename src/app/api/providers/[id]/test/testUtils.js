@@ -46,6 +46,7 @@ import {
 import { buildClineHeaders } from "@/shared/utils/clineAuth";
 import { testQuworkConnection } from "./quworkConnection.js";
 import { fetchOrcaTermBilling, refreshOrcaTermToken } from "open-sse/shared/orcaterm/auth.js";
+import { fetchLobsterAIQuota, refreshLobsterAIToken } from "open-sse/shared/lobsterai/auth.js";
 import { buildAccountValidationMessage } from "open-sse/utils/error.js";
 
 // OAuth provider test endpoints
@@ -950,6 +951,45 @@ async function testAutoclawConnection(connection, effectiveProxy = null) {
   }
 }
 
+export async function testLobsterAIConnection(connection, effectiveProxy = null) {
+  let accessToken = connection.accessToken;
+  let newTokens = null;
+  const refresh = async () => {
+    const tokens = await refreshLobsterAIToken(connection.refreshToken, null, effectiveProxy);
+    if (!tokens?.accessToken) return false;
+    newTokens = tokens;
+    accessToken = tokens.accessToken;
+    return true;
+  };
+  try {
+    if (!accessToken && !connection.refreshToken) return { valid: false, error: "No access token", refreshed: false };
+    if ((!accessToken || isTokenExpired(connection)) && connection.refreshToken && !(await refresh())) {
+      return { valid: false, error: "Token expired and refresh failed — sign in again", refreshed: false };
+    }
+    let quota;
+    try {
+      quota = await fetchLobsterAIQuota(accessToken, effectiveProxy);
+    } catch (error) {
+      if (error?.status !== 401 || newTokens || !connection.refreshToken || !(await refresh())) throw error;
+      quota = await fetchLobsterAIQuota(accessToken, effectiveProxy);
+    }
+    const remaining = Number(quota?.freeCreditsRemaining);
+    const warning = quota?.freeCreditsExpired === true
+      ? "Connected, but the free LobsterAI credits have expired"
+      : (Number.isFinite(remaining) && remaining <= 0 && quota?.hasPaidCredits !== true
+        ? "Connected, but the LobsterAI credits are used up"
+        : null);
+    return { valid: true, error: warning, ...(warning ? { warning } : {}), refreshed: !!newTokens, ...(newTokens ? { newTokens } : {}) };
+  } catch (error) {
+    return {
+      valid: false,
+      error: error?.status === 401 ? "Token invalid or expired — sign in again" : `LobsterAI test failed: ${error.message}`,
+      refreshed: !!newTokens,
+      ...(newTokens ? { newTokens } : {}),
+    };
+  }
+}
+
 async function testOAuthConnection(connection, effectiveProxy = null, options = {}) {
   if (connection.provider === "orcaterm") {
     let tokens = null;
@@ -970,6 +1010,12 @@ async function testOAuthConnection(connection, effectiveProxy = null, options = 
     } catch (error) {
       return { valid: false, error: error.message, refreshed: !!tokens, newTokens: tokens };
     }
+  }
+  // LobsterAI: read-only quota probe (no credit-spending chat). The quota
+  // endpoint answers HTTP 200 {code:-1} for a dead token, which
+  // fetchLobsterAIQuota maps to status 401 → one refresh (rotating pair) + retry.
+  if (connection.provider === "lobsterai") {
+    return testLobsterAIConnection(connection, effectiveProxy);
   }
   // Qoder's test is model-aware and needs the live catalog — handled here, not
   // via OAUTH_TEST_CONFIG (which qoder-cn was never in, so it answered "Provider
@@ -996,7 +1042,26 @@ async function testOAuthConnection(connection, effectiveProxy = null, options = 
   if (connection.provider === "autoclaw" || connection.provider === "autoclaw-cn") {
     return testAutoclawConnection(connection, effectiveProxy);
   }
+  // Trae / Trae CN: no stable read-only probe exists (report #207, 2026-12-08).
+  // GetUserInfo is the only account endpoint in the registry, but it rejects a
+  // bare request: GET returns 404, POST with Cloud-IDE-JWT returns 401 "The user
+  // is not logged in" even for a token the data plane accepts, and Trae ships no
+  // public model catalog. A naive network probe would therefore mark healthy
+  // accounts as broken, so judge the stored credential instead: missing or
+  // expired fails (Trae access tokens live 14 days and cannot be renewed in
+  // place), otherwise it passes and real traffic is the final word.
+  if (connection.provider === "trae" || connection.provider === "trae-cn") {
+    if (!connection.accessToken) return { valid: false, error: "No access token", refreshed: false };
+    if (isTokenExpired(connection)) {
+      return { valid: false, error: "Token expired — sign in again", refreshed: false };
+    }
+    return {
+      valid: true, error: null, refreshed: false,
+      ...(options.model ? { warning: "Credential valid; model access is checked when sending a request" } : {}),
+    };
+  }
   const config = OAUTH_TEST_CONFIG[connection.provider];
+
   if (!config) return { valid: false, error: "Provider test not supported", refreshed: false };
   if (!connection.accessToken) return { valid: false, error: "No access token", refreshed: false };
 

@@ -9,6 +9,8 @@
  * are not windows and stay off the axis.
  */
 import { isResettingRow, percentOf, splitFamilyWindow } from "./quotaRows.js";
+import { creditValue, isCreditBalanceRow, isExpiringCreditRow } from "./creditWindows.js";
+import { isAggregateQuotaRow } from "./quotaRows.js";
 
 export const HOUR_MS = 60 * 60 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -20,10 +22,12 @@ const PERIODS = [
   { re: /month|月/i, ms: null, key: "month" }, // calendar month, see windowStart
 ];
 
-/** "5h" | "day" | "week" | "month" | null for a row that is not a window. */
-export function windowKind(row) {
+/** "5h" | "day" | "week" | "month" | "credit" | null for a row off the axis. */
+export function windowKind(row, { credit = false, now = Date.now(), hasCreditParent = false } = {}) {
   // A monthly GRANT (CodeBuddy `giftPack`) is a pack that expires, not a plan
-  // window; per-pack breakdown rows are never on the axis either.
+  // window; per-pack breakdown rows are never on the axis either — except in
+  // the "积分" view, where the only lanes ARE those one-shot expiry packs.
+  if (credit) return (isExpiringCreditRow(row, now, { hasCreditParent }) || row?.credit === true) ? "credit" : null;
   if (row?.giftPack === true || row?.detailOnly === true) return null;
   if (!isResettingRow(row) || !row?.resetAt) return null;
   const name = String(row?.name || "");
@@ -51,6 +55,7 @@ function addMonths(t, delta) {
 /** Start of the window that ends at `end` (a calendar month back for monthly). */
 export function windowStart(kind, end) {
   const t = new Date(end).getTime();
+  if (kind === "credit") return t - 7 * DAY_MS;
   if (kind === "month") return addMonths(t, -1);
   const p = PERIODS.find((x) => x.key === kind);
   return p?.ms ? t - p.ms : NaN;
@@ -68,6 +73,7 @@ export function nextWindowEnd(kind, end) {
 export const VIEWS = {
   week: { kinds: ["day", "week", "month"], spanMs: 14 * DAY_MS, stepMs: 7 * DAY_MS, tickMs: DAY_MS },
   hours: { kinds: ["5h"], spanMs: DAY_MS, stepMs: DAY_MS, tickMs: HOUR_MS },
+  credit: { kinds: ["credit"], spanMs: 7 * DAY_MS, stepMs: DAY_MS, tickMs: DAY_MS },
 };
 
 /** Monday 00:00 (local) of the week containing `t`. */
@@ -93,7 +99,11 @@ export function startOfHour(t) {
  */
 export function viewRange(view, now, offset = 0) {
   const v = VIEWS[view] || VIEWS.week;
-  const base = view === "hours" ? startOfHour(now - 12 * HOUR_MS) : startOfWeek(now);
+  const base = view === "hours"
+    ? startOfHour(now - 12 * HOUR_MS)
+    : view === "credit"
+      ? new Date(new Date(now).setHours(0, 0, 0, 0)).getTime() - 2 * DAY_MS
+      : startOfWeek(now);
   const start = base + offset * v.stepMs;
   return { start, end: start + v.spanMs };
 }
@@ -124,22 +134,62 @@ export function rowWindows(row, kind, rangeStart, rangeEnd, maxRepeats = 60) {
  * with one lane per window row; every window row (any kind) is also listed as
  * a chip so the 5h numbers stay visible in the week view and vice versa.
  */
-export function buildTimelineRows(connections = [], { view = "week", rangeStart, rangeEnd } = {}) {
+export function buildTimelineRows(connections = [], { view = "week", rangeStart, rangeEnd, now = Date.now(), creditOnlyExpiring = false } = {}) {
   const kinds = (VIEWS[view] || VIEWS.week).kinds;
+  const credit = view === "credit";
   const rows = [];
   for (const conn of connections || []) {
     const quotas = Array.isArray(conn?.quotas) ? conn.quotas : [];
+    const hasCreditParent = credit && quotas.some((q) =>
+      q && (q.isCreditBalance === true && q.summarizesDetail !== false ||
+        isAggregateQuotaRow(q) && (q.isCreditBalance === true || /points?|credits?|积分/i.test(q.name || ""))),
+    );
+    // Burnt packs (0 balance) are records, not deadlines — showing them as
+    // grey bars crowds out the account's real credit balance (CodeBuddy CN's
+    // screenshot showed seven 0-credit lanes instead of Total Points).
     const windowRows = quotas
-      .map((q) => ({ q, kind: windowKind(q) }))
-      .filter((x) => x.kind);
-    if (windowRows.length === 0) continue;
-    const chips = windowRows.map(({ q, kind }) => ({ name: q.name, kind, pct: Math.round(percentOf(q)) }));
-    const lanes = windowRows
-      .filter(({ kind }) => kinds.includes(kind))
-      .map(({ q, kind }) => ({
-        name: q.name,
+      .map((q) => ({ q, kind: windowKind(q, { credit, now, hasCreditParent }) }))
+      .filter((x) => x.kind && (!credit || creditValue(x.q) > 0));
+    // A points account whose packs all expire later must still appear in the
+    // credit view — otherwise CodeBuddy CN looks like it has no credits at all
+    // even though its "Total Points" balance is on the card. When no positive
+    // one-shot pack exists, show the account's real total (the aggregate row)
+    // as the chip instead of a wall of burnt 0-credit packs.
+    const balanceChips = credit && windowRows.length === 0
+      ? quotas.filter((q) => isCreditBalanceRow(q, { hasCreditParent }))
+        .sort((a, b) => (isAggregateQuotaRow(b) ? 1 : 0) - (isAggregateQuotaRow(a) ? 1 : 0))
+        .slice(0, 1)
+        .map((q) => ({ q, kind: "credit", name: q.name }))
+      : [];
+    // Non-expiring balance chips must not create a fake 7-day lane — they only
+    // explain why the account is on screen.
+    const shownRows = windowRows.length ? windowRows : balanceChips.map((x) => ({ ...x, fromBalance: true }));
+    // 「仅显示 7 天内到期」开启时，连 chip 也只留真正到期的积分行：
+    // 「总积分 / 永久积分」这类没有到期日的汇总行不能再挂在列表里误导。
+    const expiringRows = credit && creditOnlyExpiring
+      ? shownRows.filter(({ q, fromBalance }) => {
+          if (fromBalance) return false;
+          if (q?.credit === true) {
+            const t = new Date(q.resetAt || q.expiresAt).getTime();
+            return Number.isFinite(t) && t > now && t - now <= 7 * 86400000;
+          }
+          return isExpiringCreditRow(q, now, { hasCreditParent });
+        })
+      : shownRows;
+    if (expiringRows.length === 0) continue;
+    const chips = expiringRows.map(({ q, name = q.name, kind }) => ({
+      name,
+      kind,
+      pct: Math.round(percentOf(q)),
+      remaining: kind === "credit" ? creditValue(q) : undefined,
+    }));
+    const lanes = expiringRows
+      .filter(({ kind, fromBalance }) => !fromBalance && kinds.includes(kind))
+      .map(({ q, name = q.name, kind }) => ({
+        name,
         kind,
         pct: percentOf(q),
+        remaining: kind === "credit" ? creditValue(q) : undefined,
         resetAt: q.resetAt,
         windows: rowWindows(q, kind, rangeStart, rangeEnd),
       }))

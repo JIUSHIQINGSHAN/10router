@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { getProviderIconSrc, markProviderIconMissing, getCompatibleNodeFaviconSrc } from "@/shared/utils/providerIcon";
-import { Card, Button, Badge, Input, Modal, CardSkeleton, OAuthModal, KiroOAuthWrapper, CursorAuthModal, ZedAuthModal, XiaomiMimoAuthModal, DeepaiAuthModal, IFlowCookieModal, GitLabAuthModal, Toggle, Select, EditConnectionModal, NoAuthProxyCard, ConfirmModal, InviteCodeChip, Tooltip } from "@/shared/components";
+import { Card, Button, Badge, Input, Modal, CardSkeleton, OAuthModal, KiroOAuthWrapper, CursorAuthModal, ZedAuthModal, XiaomiMimoAuthModal, DeepaiAuthModal, IFlowCookieModal, GitLabAuthModal, LobsterAIAuthModal, Toggle, Select, EditConnectionModal, NoAuthProxyCard, ConfirmModal, InviteCodeChip, Tooltip } from "@/shared/components";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, getProviderAlias, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { mergeQoderLivePricing } from "@/shared/utils/qoderLivePricing";
@@ -32,6 +32,7 @@ import LingxiCaptureModal from "../components/LingxiCaptureModal";
 import SessionPoolModal from "./SessionPoolModal";
 import AddApiKeyModal from "./AddApiKeyModal";
 import LoomySmsModal from "../components/LoomySmsModal";
+import LoomyWechatModal from "../components/LoomyWechatModal";
 import CapyLoginModal from "../components/CapyLoginModal";
 import AutoclawSmsModal from "../components/AutoclawSmsModal";
 import QuworkLoginModal from "../components/QuworkLoginModal";
@@ -52,6 +53,12 @@ const ONE_BY_ONE_DELAY_MS = 1000;
 // （loomy 今天，见 auth.js #Loomy-daily-first 与 extractDailyGrantAndPermanent）。
 // 其他供应商的下拉一律不出现该选项；历史误存的非 loomy override 由 fetchData 兜底忽略。
 const DAILY_GRANT_PROVIDERS = new Set(["loomy"]);
+
+/** 策略说明的折叠摘要：按 Unicode 码点截，避免把emoji/代理对切成半个字符。全文走 title 悬停。 */
+function shortenHint(text, maxChars) {
+  const chars = [...String(text || "")];
+  return chars.length <= maxChars ? String(text || "") : `${chars.slice(0, maxChars).join("")}…`;
+}
 
 const AUTO_PING_SETTINGS_KEYS = {
   claude: "claudeAutoPing",
@@ -102,6 +109,7 @@ export default function ProviderDetailPage() {
   const [showSessionPool, setShowSessionPool] = useState(false);
   const [showAddApiKeyModal, setShowAddApiKeyModal] = useState(false);
   const [showLoomySmsModal, setShowLoomySmsModal] = useState(false);
+  const [showLoomyWechatModal, setShowLoomyWechatModal] = useState(false);
   const [showCapyLoginModal, setShowCapyLoginModal] = useState(false);
   const [showAutoclawSmsModal, setShowAutoclawSmsModal] = useState(false);
   const [showAutoclawOAuthModal, setShowAutoclawOAuthModal] = useState(false);
@@ -530,7 +538,7 @@ export default function ProviderDetailPage() {
   // Manual claim / check-in button (Qoder credits, MiniMax Code daily sign-in).
   // Must appear in every action row — single-auth providers (minimax-code is
   // OAuth-only) take the non-dual branch, which once lacked it.
-  const hasClaimCheckin = ["qoder", "qoder-cn", "minimax-code", "minimax-code-global", "trae", "trae-cn"].includes(providerId);
+  const hasClaimCheckin = ["qoder", "qoder-cn", "minimax-code", "minimax-code-global", "trae", "trae-cn", "lobsterai"].includes(providerId);
   /**
    * The Export/Import button pair, hoisted out of the dual-auth-only branch.
    *
@@ -2263,6 +2271,15 @@ export default function ProviderDetailPage() {
         </div>
       )}
 
+      {providerInfo.notice?.notices?.map((notice) => (
+        <div
+          key={notice}
+          className="flex flex-col gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 sm:flex-row sm:items-center"
+        >
+          <span className="material-symbols-outlined text-[16px] text-blue-500 shrink-0">info</span>
+          <p className="min-w-0 flex-1 text-xs leading-relaxed text-blue-600 dark:text-blue-400">{notice}</p>
+        </div>
+      ))}
       {providerInfo.notice?.text && !providerInfo.deprecated && (
         <div className="flex flex-col gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 sm:flex-row sm:items-center">
           <span className="material-symbols-outlined text-[16px] text-blue-500 shrink-0">info</span>
@@ -2616,13 +2633,14 @@ export default function ProviderDetailPage() {
           </div>
 
           {/* 算法说明独立成行（PURE_BALANCE + daily-grant 时）：放工具栏行内会把
-              整行布局挤乱（长文案强制换行、左右控件错位）。 */}
+              整行布局挤乱（长文案强制换行、左右控件错位）。2026-12-08 用户反馈
+              全文太长挤占连接区：一行显示摘要，title 挂全文供悬停查看。 */}
           {balanceStrategy === "daily-grant" &&
             DAILY_GRANT_PROVIDERS.has(providerId) &&
             getProviderQuotaCategory(providerId) === PROVIDER_QUOTA_TYPES.PURE_BALANCE && (
-            <div className="-mt-3 mb-3 flex items-start gap-1.5 text-xs leading-relaxed text-text-muted">
-              <span className="material-symbols-outlined text-[14px] leading-5">info</span>
-              <p className="min-w-0">{translate("Daily Grant First Hint")}</p>
+            <div className="-mt-3 mb-3 flex items-center gap-1.5 text-xs text-text-muted" title={translate("Daily Grant First Hint")}>
+              <span className="material-symbols-outlined shrink-0 text-[14px]">info</span>
+              <p className="min-w-0 truncate">{shortenHint(translate("Daily Grant First Hint"), 36)}</p>
             </div>
           )}
 
@@ -2706,9 +2724,14 @@ export default function ProviderDetailPage() {
                       ) : "Add Connection")}
                     </Button>
                     {providerId === "loomy" && (
-                      <Button size="sm" icon="sms" onClick={() => setShowLoomySmsModal(true)}>
-                        {translate("SMS Login")}
-                      </Button>
+                      <>
+                        <Button size="sm" icon="sms" onClick={() => setShowLoomySmsModal(true)}>
+                          {translate("SMS Login")}
+                        </Button>
+                        <Button size="sm" icon="qr_code" onClick={() => setShowLoomyWechatModal(true)}>
+                          WeChat QR
+                        </Button>
+                      </>
                     )}
                     {renderOAuthTransferButtons()}
                   </>
@@ -2852,9 +2875,14 @@ export default function ProviderDetailPage() {
                         Add
                       </Button>
                       {providerId === "loomy" && (
-                        <Button size="sm" icon="sms" onClick={() => setShowLoomySmsModal(true)}>
-                          {translate("SMS Login")}
-                        </Button>
+                        <>
+                          <Button size="sm" icon="sms" onClick={() => setShowLoomySmsModal(true)}>
+                            {translate("SMS Login")}
+                          </Button>
+                          <Button size="sm" icon="qr_code" onClick={() => setShowLoomyWechatModal(true)}>
+                            WeChat QR
+                          </Button>
+                        </>
                       )}
                       {renderOAuthTransferButtons("w-full sm:w-auto")}
                       {hasClaimCheckin && renderQoderCheckinBlock()}
@@ -3002,6 +3030,16 @@ export default function ProviderDetailPage() {
           onSuccess={handleOAuthSuccess}
           onClose={() => setShowOAuthModal(false)}
         />
+      ) : providerId === "lobsterai" ? (
+        showOAuthModal && (
+          <LobsterAIAuthModal
+            isOpen
+            providerInfo={providerInfo}
+            connections={connections}
+            onSuccess={handleOAuthSuccess}
+            onClose={() => setShowOAuthModal(false)}
+          />
+        )
       ) : (
         <OAuthModal
           isOpen={showOAuthModal}
@@ -3076,6 +3114,13 @@ export default function ProviderDetailPage() {
         <LoomySmsModal
           isOpen
           onClose={() => setShowLoomySmsModal(false)}
+          onAdded={refreshAfterConnectionChange}
+        />
+      )}
+      {providerId === "loomy" && showLoomyWechatModal && (
+        <LoomyWechatModal
+          isOpen
+          onClose={() => setShowLoomyWechatModal(false)}
           onAdded={refreshAfterConnectionChange}
         />
       )}

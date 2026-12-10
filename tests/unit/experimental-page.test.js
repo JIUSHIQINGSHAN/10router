@@ -130,7 +130,9 @@ describe("settings reorganisation", () => {
     expect(src).not.toContain('translate("Only with balance")');
     expect(src).toContain("const handleShowAllQuotas = useCallback(");
     expect(src).toContain("applyVisibilityToConnections");
-    expect(src).toContain("setQuotaVisibility((current) => {");
+    // Edits compute against the live ref mirror (successor of the setState
+    // updater form — see the same-tick test below).
+    expect(src).toContain("quotaVisibilityRef.current");
     expect(src).not.toContain("setHideDepleted");
     expect(src).not.toContain("quotaHideDepleted");
     expect(src).not.toMatch(/if \(hideDepleted\) \{/);
@@ -152,10 +154,15 @@ describe("settings reorganisation", () => {
     // burst of clicks runs in a single tick. Reading `quotaVisibility` from the
     // render closure made every handler compute from the same pre-click
     // snapshot — the last PATCH won and the rest were silently dropped, so
-    // clicking five chips restored only two rows. The edits must go through the
-    // setState updater form so each one sees the previous.
-    expect(src).toContain("setQuotaVisibility((current) => {");
+    // clicking five chips restored only two rows. Edits compute against a ref
+    // mirror of the live map (each sees the previous synchronously) and the
+    // PATCHes ride ONE promise chain, so they reach the server in click order.
+    // The old PATCH-inside-setState-updater shape is forbidden: React may call
+    // updaters twice, duplicating the write.
+    expect(src).toMatch(/const current = quotaVisibilityRef\.current;/);
     expect(src).toMatch(/const entryVisibility = current\[connectionId\] \|\| \{\}/);
+    expect(src).toContain("enqueueVisibilityPatch");
+    expect(src).not.toMatch(/setQuotaVisibility\(\(current\) => \{/);
     // The stale-closure form must not come back in either handler.
     const hide = src.slice(src.indexOf("const handleHideQuota"), src.indexOf("const handleShowQuota"));
     const show = src.slice(src.indexOf("const handleShowQuota"), src.indexOf("// Auto-refresh interval"));
@@ -248,7 +255,7 @@ describe("settings reorganisation", () => {
     expect(src).toContain("hidden text-xs tabular-nums text-text-muted @min-[1130px]:inline");
     expect(src).toContain('hidden @min-[1060px]:inline">{translate("Bulk actions")}');
     expect(src).toContain('hidden @min-[980px]:inline">{translate("Auto-refresh")}');
-    expect(src).toContain('hidden @min-[900px]:inline">{tab.label}');
+    expect(src).toContain('whitespace-nowrap @min-[900px]:inline">{tab.label}');
     // Viewport breakpoints would reintroduce the wrap at the wrong widths.
     expect(src).not.toContain('text-text-muted md:inline');
     expect(src).not.toContain('hidden sm:inline">{translate("Bulk actions")}');
@@ -268,9 +275,12 @@ describe("settings reorganisation", () => {
     // actions, which share the first row. Two rows, deterministically.
     expect(src).toContain("@max-[640px]:order-last @max-[640px]:w-full");
     expect(src).toContain("@max-[640px]:order-2");
-    // No overflow-x scrolling on the strip: the provider menu pops over the
-    // cards below and would be clipped by a scroll container.
-    expect(src).not.toMatch(/overflow-x-auto|overflow-x-scroll/);
+    // No overflow-x scrolling on the FILTER strip: the provider menu pops over
+    // the cards below and would be clipped by a scroll container. The view tab
+    // strip itself scrolls horizontally at phone widths (three tabs) — that is
+    // a different element, scoped by `max-w-full` below.
+    const filterStrip = src.slice(src.indexOf("{/* ── Filters"), src.indexOf("{/* ── Actions"));
+    expect(filterStrip).not.toMatch(/overflow-x-auto|overflow-x-scroll/);
     // The status radios go icon-only at phone width (same glyph language as
     // the bulk menu) — but `display:none` drops the label from the
     // accessibility tree, so the button carries the label as its name.

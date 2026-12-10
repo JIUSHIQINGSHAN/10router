@@ -2,6 +2,49 @@
 
 User-facing highlights per release. See [CHANGELOG.md](https://github.com/techysy/10router/blob/main/CHANGELOG.md) for the full developer log.
 
+## v1.8.7 (2026-12-10)
+
+### ✨ New
+
+- **GLM-5.4 and MiniMax M4 across more providers**: GLM-5.4 is now registered on 15 providers (including the first-party Z.ai lines, OpenCode Go, Ollama, Trae CN/Free and QuWork) and MiniMax M4 on 13, each id verified against the upstream catalog or official docs. Capability and pricing fallbacks were fixed for uppercase/underscored spellings so images and the full 1M context are no longer silently dropped.
+- **Client conversation identity reaches Claude upstreams**: OpenAI-shaped clients' `user`, `metadata.session_id` and other session markers are now carried through the openai→claude translation into Anthropic's `metadata.user_id`, so multi-account routing and prompt caches can keep one conversation sticky (#209).
+- **LobsterAI model list shows credit multipliers**: Fast, Ultimate, DeepSeek, GLM, Kimi, MiniMax and other models now carry their current published multipliers. Subscriber-only models show a priority badge and lock; unpriced rows are not shown as 1x.
+- **LobsterAI invite-code form is localized**: the invite-code step shown when adding a LobsterAI account now follows your interface language for its title, explanation, input hints, validation message and buttons. The code is still pre-filled only at sign-in and is ignored for existing accounts.
+- **Credits is now a top-level quota tab**: the tracker opens on the card view as before, but "Cards / Credits / Quota windows" now sit side by side at the top, with Credits second because it is used more often than quota windows. The credit view is one click away instead of being buried as the fourth segment inside Quota windows. It reuses the same timeline, totals and account filters — no second credit card. The three tabs scroll horizontally on phones, and quota-cycle controls no longer appear inside the credit view. CodeBuddy credit packs now show up there too: its "Total Points" summary no longer gets skipped, and one-shot bonus packs follow their real expiry dates.
+- **Credit view can show only accounts expiring soon**: turn on "Only expiring in 7 days" and the timeline keeps just the accounts with a real credit pack expiring in the next seven days. It uses the same local data as the 7-day total — no extra upstream request — and switching it off brings every account back.
+
+- **Credit view in Quota Windows**: switch from week / 5-hour windows to a credits timeline built from the local cache. It shows total credits and credits expiring in the next 7 days, with each one-shot pack labeled by its exact balance on both the bar and the account row. Cash wallets and recurring allowances never count as credits.
+
+### 🎨 UI
+
+- Home cards now share the compact gateway status bar language, with localized request counts and countdowns.
+
+### 🐛 Fixes
+
+- **No more bounce back to the login page after signing in**: being signed out while on a page (e.g. the quota tracker) and logging in again used to leave that page bouncing back to the login screen — only a hard refresh recovered, because the browser had cached the old redirect. Signing in now returns you to the page you originally opened; no manual refresh needed.
+
+- **No more sign-out after 2 idle hours**: the dashboard session lifetime is back to a sliding 24 hours instead of 2. Previously any two hours without a page change — a desktop window left open, coming back the next morning — asked you to sign in again; now you stay signed in for up to 24 hours of inactivity, and opening a page renews it. A sign-in is still required 30 days after the first one.
+
+- **Active models now show as vendor-family cards**: the flat list is grouped by model family — case, hyphen/underscore, `zai_` routing prefixes and punctuation variants collapse into one card. Each card carries the same vendor logo used by Feige cards plus request/token totals, with the individual models listed underneath, so the families in use are obvious at a glance.
+
+- **Combos no longer stall on a local model-resolution failure**: a combo member's model config comes from the live catalog. When the catalog was temporarily unreachable (expired credential, tier not enabled), that member used to answer 400 and end the whole combo round — later members never got a turn. Such failures now fall through to the next member immediately without locking the account; an incomplete catalog snapshot is also cached for only 5 minutes, so direct models (e.g. GLM-5.3-Flash) come back quickly once the credential recovers.
+
+- **AutoClaw CN accounts no longer drop after a token refresh**: a phone-number (CN) AutoClaw login could start failing with a steady `[401] Invalid token` once its credential auto-renewed, with the account temporarily locked after repeated retries. The renewal request made the upstream mint the credential into the "international" family, so later calls went to the wrong domain. Renewals and the daily check-in now send the identifier that matches each account's own region, so CN tokens stay CN. Connections already affected need one manual refresh (or one natural renewal) to get back to the right family.
+
+- **Credit view scope and empty states**: total credits, 7-day expiries and the timeline now all follow the current account filter, with the scope shown in the header. When the selected account has no expiring packs, the page says so and offers a one-click "View all accounts" reset; the tracker-cache hint only appears when nothing was collected yet.
+
+- **Credit window account icons restored**: account groups on the left once again show each provider's brand icon instead of only two-letter placeholders such as MI / ME / LI.
+
+- **Smoother quota tracker**: switching filters no longer refetches every account's quota data, and the auto-refresh countdown updates only its own label instead of repainting the whole card wall every second.
+
+- **Credit expiries split per batch**: points accounts such as Meoo used to fold their detail rows by source, so "Login bonus 12,000" carried the countdown of only its earliest batch (the daily 2,000) and read as if the whole balance died tonight. Detail rows are now split by source + expiry date, each countdown covering exactly its own bucket; the header "N · expires in Xd" mirrors the first per-pack row, and burned batches no longer tick a clock.
+
+- **Flood guard on the quota overview API**: a browser tab left open on an older build could re-request the quota overview hundreds of times per second, dragging the whole server down — every page slow, interface text falling back to English. The server now caps each client at 30 requests per 10 seconds and rejects the excess with a retry hint; normal auto-refresh and manual refreshes are unaffected. If the whole dashboard suddenly feels slow, reload any stale tabs onto the latest build.
+
+- **Flood guard moved to the front of the middleware**: refused storm requests previously still paid the full auth check (session verification and key decryption) before the quota route could reject them, keeping half a CPU core busy on pure refusals. The same per-client budget now runs before any of that work, so a refused request costs almost nothing; normal use is unchanged.
+
+- **Home "Today" counter matches the API-key card**: the top bar used to include usage rows imported from client ledgers (mirasim / ZCode sync), which the per-key digest below it never shows — the two numbers disagreed by exactly those rows, and the key card only loaded once per page visit while the bar kept ticking. The bar now counts this gateway's own traffic, and the key card refreshes on the same 60-second cadence.
+
 ## v1.8.6 (2026-11-30)
 
 ### ✨ New

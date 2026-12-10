@@ -184,6 +184,11 @@ export const MODEL_CAPABILITIES = {
   // 同日上架（2026-11-25 探测，1.2x 首发上线），id 与第一方同名——与 glm-5.3 同理由写
   // canonical。不写会落 `*glm-5*` 兜底：200K 窗口、vision:false，图片被剥。
   "glm-5.4":        { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "zai", contextWindow: 1000000, maxOutput: 131072 },
+  // 火山方舟 Coding Plan 的 GLM-5.4 用带上线日后缀的 id `glm-5-4-261123`
+  // （2026-12-10 实拉目录元数据：context_window 1048576 / max_output 131072 /
+  // input_modalities text+image+video / thinking types auto,enabled,disabled）。
+  // 连字符数字形状不匹配 `*glm-5.4*`，会落 `*glm-5*` 的 200K/无视觉兜底。
+  "glm-5-4-261123": { vision: true, videoInput: true, reasoning: true, thinkingFormat: "zai", contextWindow: 1000000, maxOutput: 131072 },
   "glm-5.2":        { reasoning: true, thinkingFormat: "zai", contextWindow: 1000000, maxOutput: 131072 }, // zhipuai：窗口 1M
   "glm-5.1":        { reasoning: true, thinkingFormat: "zai", contextWindow: 200000, maxOutput: 131072 }, // zhipuai：窗口与兜底同值，只有输出上限要改
   "glm-5":          { reasoning: true, thinkingFormat: "zai", contextWindow: 204800, maxOutput: 131072 }, // zai + zhipuai（models.dev 已标 deprecated）
@@ -352,6 +357,13 @@ export const MODEL_CAPABILITIES = {
   // 正式 id 与旧 -Preview 各占一行、数值一致（issue #71）：不写正式行会落到
   // `*minimax-m3*` 家族兜底，videoInput 丢失（视频块被剥）、maxOutput 压到
   // 131072、thinkingCanDisable 语义错位——全是静默掉档，没有任何报错。
+  // MiniMax M4（2026-12-03 发布）：官方文档写明 API 型号 `MiniMax-M4`、1M 上下文、原生多模态；
+  // Anthropic 兼容页写明 M4 与 M3.1-Flash 一样 always think（发 disabled 回 400）→ canDisable:false，
+  // 思考深度走 effort 五档（low/medium/high/xhigh/max，默认 max）。图片/视频输入按该页
+  // 「Messages Field Support」（image、video 均 Supported，示例即用 M4）声明。
+  // maxOutput 262144 官方文档未给，取 models.dev 的 minimax/minimax-cn 与 opencode-go 公开目录
+  // （两处一致）。不写这行会落到 `*minimax*` 兜底：vision 丢、上下文 200K、输出 131072。
+  "MiniMax-M4":                 { vision: true, videoInput: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 262144 },
   "MiniMax-M3.1-Flash":         { vision: true, videoInput: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 512000 },
   // `-Preview` 已于 2026-11-25 从三条 minimax-code 线下架（用户口径，正式 id 上位满
   // 一个周期），但本行与下面的小写行**故意留着**：注册表不是请求闸（`isValidModel`
@@ -513,6 +525,26 @@ export const PROVIDER_CAPABILITIES = {
     maxOutput: model.maxOutput,
     tools: true,
   }])),
+  // LobsterAI 的 yd-fast 是服务端预设档（"balanced"，按会话解析到具体模型，
+  // 2026-12-04 解析为 deepseek-flash）。id 无家族线索，按 /api/models/available
+  // 行的 supportsImage/supportsThinking/contextWindow 写死，其余 id 走正常解析。
+  lobsterai: {
+    "yd-fast": {
+      vision: true, reasoning: true, thinkingFormat: "openai",
+      contextWindow: 400000, tools: true,
+    },
+    // yd-ultra = "ultimate" 旗舰预设（同上，按 /api/models/available 行写死）。
+    "yd-ultra": {
+      vision: true, reasoning: true, thinkingFormat: "openai",
+      contextWindow: 400000, tools: true,
+    },
+    // Ark 连字符 id（2-1 而非 2.1，*seed-2.1-pro* 命中不到）；LobsterAI 目录行：
+    // supportsImage/supportsThinking=true，contextWindow 256000（转售上限，低于 TRAE 的 936k）。
+    "doubao-seed-2-1-pro-260915": {
+      vision: true, reasoning: true, thinkingFormat: "openai",
+      contextWindow: 256000,
+    },
+  },
   // Kilo Gateway 的 `kilo-auto/*` 是**路由器档位**（上游自己决定落到哪个模型），
   // id 里没有任何模型家族线索，因此全部落 DEFAULT_CAPABILITIES（200K/64K、
   // vision:false）。kilo 官方条目给出了每档的实际承诺（2026-10-20 models.dev
@@ -705,6 +737,12 @@ export const PROVIDER_CAPABILITIES = {
   // （reorderByCapabilities 硬能力分层）把图片让给真正能读图的成员。将来
   // 若做 Web 附件 executor 再恢复 vision。
   "loomy": {
+    // 2026-12-08 Loomy 2.0：spark-x2.6 从 floor 转正（客户端模型选择器实测
+    // 有档位），无公开窗口规格，沿用原 floor 的保守值；hy4-flash 新入列，
+    // 按 Hunyuan Flash 家族剖面（canonical 1M/128K）声明，仍受本通道
+    // vision:false 约束（#179：附件协议走不到，图片请求会被上游误读）。
+    "spark-x2.6":               { vision: false, reasoning: true, thinkingFormat: "openai", contextWindow: 200000, maxOutput: 64000 },
+    "hy4-flash":                { vision: false, reasoning: true, thinkingFormat: "openai", contextWindow: 1000000, maxOutput: 131072 },
     "qwen3.8-flash":            { vision: false, reasoning: true, thinkingFormat: "qwen", contextWindow: 1000000, maxOutput: 131072 },
     "DeepSeek-V4.1-Flash":      { vision: false, reasoning: true, thinkingFormat: "deepseek", contextWindow: 1000000, maxOutput: 384000 },
     "deepseek-v4-flash-1017":   { vision: false, reasoning: true, thinkingFormat: "deepseek", contextWindow: 1000000, maxOutput: 384000 },
@@ -960,6 +998,7 @@ export const PROVIDER_CAPABILITIES = {
     "gfmodel":        { vision: true, reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 128000 }, // GLM-5.3-Flash（live 1M）
     "kmodel_latest":  { vision: true, reasoning: true, thinkingFormat: "kimi", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 65536 },      // Kimi-K3.1-Pro
     "kmodel":         { vision: true, reasoning: true, thinkingFormat: "kimi", thinkingCanDisable: false, contextWindow: 256000, maxOutput: 65536 },  // Kimi-K2.8-Preview
+    "mmodel_latest":  { vision: true, videoInput: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 262144 }, // MiniMax-M4（2026-12-10 live 双端 mmodel_latest，is_vl/is_reasoning true、tags:[new]；规格跟 canonical MiniMax-M4 行，显示名别名必须同形）
     "mmodel":         { vision: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 512000 }, // MiniMax-M3.1-Flash
     "qmodel_latest":  { vision: true, reasoning: true, thinkingFormat: "qwen", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 65536 },  // Qwen4-Max 正式版（0.4x/1M，2026-11-18 live 探测）
     "qmodel_latest_preview": { vision: true, reasoning: true, thinkingFormat: "qwen", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 65536 },  // Qwen4-Max-Preview（独立 key，2026-11-18 live 探测）
@@ -998,6 +1037,7 @@ export const PROVIDER_CAPABILITIES = {
     "kmodel_latest":  { vision: true, reasoning: true, thinkingFormat: "kimi", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 65536 },      // Kimi-K3.1-Pro
     "kmodel":         { vision: true, reasoning: true, thinkingFormat: "kimi", thinkingCanDisable: false, contextWindow: 256000, maxOutput: 65536 },  // Kimi-K2.8-Preview
     "jmodel":         { vision: true, reasoning: true, thinkingFormat: "step", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 65536 },  // Step-5-Preview
+    "mmodel_latest":  { vision: true, videoInput: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 262144 }, // MiniMax-M4（2026-12-10 live CN mmodel_latest，is_vl/is_reasoning true、tags:[new]；规格跟 canonical MiniMax-M4 行，显示名别名必须同形）
     "mmodel":         { vision: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 512000 }, // MiniMax-M3.1-Flash
     "qmodel_latest":  { vision: true, reasoning: true, thinkingFormat: "qwen", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 65536 },  // Qwen4-Max 正式版（0.4x/1M，2026-11-18 live 探测）
     "qmodel_latest_preview": { vision: true, reasoning: true, thinkingFormat: "qwen", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 65536 },  // Qwen4-Max-Preview（独立 key，2026-11-18 live 探测）
@@ -1305,6 +1345,10 @@ export const PATTERN_CAPABILITIES = [
   { pattern: "*kimi*",          caps: { reasoning: true, thinkingFormat: "kimi", contextWindow: 262144 } },
 
   // ── GLM / Z.ai (thinking.enabled; disable via enable_thinking:false) ─
+  // 灵犀套餐目录用大写 `GLM-5.4`（2026-12-10 Cookie 实拉，两账号一致）。裸大写 id
+  // 不走 2b 的大小写恢复（那只救带命名空间的前缀剥离），会落 `*glm-5*` 的
+  // 200K/无视觉兜底，所以单独列一条。数值同 canonical glm-5.4 行。
+  { pattern: "GLM-5.4",         caps: { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "zai", contextWindow: 1000000, maxOutput: 131072 } },
   { pattern: "*glm-5.3*",       caps: { reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 128000 } },
   { pattern: "*glm-5.2*",       caps: { reasoning: true, thinkingFormat: "zai", contextWindow: 1000000, maxOutput: 128000 } },
   { pattern: "*glm-5*",         caps: { reasoning: true, thinkingFormat: "zai", contextWindow: 200000, maxOutput: 128000 } },
@@ -1319,8 +1363,15 @@ export const PATTERN_CAPABILITIES = [
   { pattern: "*deepseek-chat*", caps: { contextWindow: 128000 } },
   { pattern: "*deepseek*",      caps: { reasoning: true, thinkingFormat: "deepseek", contextWindow: 128000 } },
 
-  // ── MiniMax (M3 = adaptive; M2.x cannot disable) ─────────────────
+  // ── MiniMax (M4 / M3.1 = effort 档位不可关; M3 = adaptive 开关; M2.x cannot disable) ─
   { pattern: "*minimax*image*", caps: { imageOutput: true } },
+  // M4（2026-12-03）：小写 / 命名空间 / `-thinking` 变体（opencode-go 的 `minimax-m4`、
+  // crowllm 的 `minimax-m4` 与 `minimax-m4-thinking`、tokenrouter 一类 `minimax/minimax-m4`）
+  // 靠这条命中；canonical 查表区分大小写，裸小写 id 不走 2b 的 CI 恢复。数值同显式行。
+  { pattern: "*minimax-m4*",    caps: { vision: true, videoInput: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 262144 } },
+  // 灵犀套餐目录拼写是下划线 `minimax_m4`（2026-12-10 Cookie 实拉），不匹配
+  // `*minimax-m4*`，会落到 `*minimax*` 的 200K/无视觉兜底。数值同上。
+  { pattern: "*minimax_m4*",    caps: { vision: true, videoInput: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 262144 } },
   { pattern: "*minimax-m3*",    caps: { vision: true, reasoning: true, thinkingFormat: "minimax", contextWindow: 1000000, maxOutput: 131072 } },
   { pattern: "*minimax-m2.7*",  caps: { vision: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 204800, maxOutput: 131072 } },
   { pattern: "*minimax-m2.5*",  caps: { vision: true, reasoning: true, thinkingFormat: "minimax", thinkingCanDisable: false, contextWindow: 204800, maxOutput: 131072 } },
